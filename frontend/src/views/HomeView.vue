@@ -1,0 +1,49 @@
+<script setup lang="ts">
+import { Location } from '@element-plus/icons-vue'
+
+const highlights = [
+  { label: '事故主线', value: '脱轨、侵限、对向碰撞' },
+  { label: '复盘主题', value: '轨道结构、检测维护、告警闭环、应急协同' },
+  { label: '技术方向', value: '数字孪生、PHM、V&V、多模态智能体' },
+]
+</script>
+
+<template>
+  <section class="home-hero">
+    <div class="hero-copy">
+      <h1>高速铁路信息化技术<br>科普平台</h1>
+      <p>
+        基于高速铁路事故，配备智能体交互以及高速铁路信息化技术可视化。
+      </p>
+      <div class="hero-actions">
+        <RouterLink to="/event" custom v-slot="{ navigate }">
+          <el-button type="primary" size="large" plain @click="navigate">查看事故专题</el-button>
+        </RouterLink>
+        <RouterLink to="/chat" custom v-slot="{ navigate }">
+          <el-button size="large" plain @click="navigate">进入智能问答</el-button>
+        </RouterLink>
+      </div>
+    </div>
+
+    <div class="hero-panel" aria-label="事故分析概览">
+      <div class="hero-panel-head">
+        <el-icon><Location /></el-icon>
+        <span>Adamuz 事故复盘</span>
+      </div>
+      <div class="track-map">
+        <span class="track-line main"></span>
+        <span class="track-line side"></span>
+        <span class="train-node train-a">Iryo</span>
+        <span class="train-node train-b">Renfe</span>
+        <span class="risk-node">断轨</span>
+      </div>
+      <div class="hero-metrics">
+        <div v-for="item in highlights" :key="item.label">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.value }}</strong>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</template>

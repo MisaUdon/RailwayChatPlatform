@@ -1,0 +1,11 @@
+.DS_Store
+.env
+frontend/node_modules/
+frontend/dist/
+backend/internal/app/web/assets/
+backend/internal/app/web/favicon.ico
+data/*.db
+data/*.db-*
+data/uploads/*
+!data/uploads/.gitkeep
+*.log
