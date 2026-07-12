@@ -173,106 +173,124 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
 <template>
   <section class="page-section chat-page">
     <div class="chat-workspace">
-      <header class="chat-workspace-header">
-        <div class="chat-workspace-title">
-          <span class="chat-title-icon"><el-icon><ChatDotRound /></el-icon></span>
+      <aside class="chat-sidebar" aria-label="智能问答侧栏">
+        <div class="chat-sidebar-top">
+          <span class="chat-sidebar-mark"><el-icon><ChatDotRound /></el-icon></span>
           <div>
-            <h1>事故分析与高铁信息化科普</h1>
-            <p>多模态智能体</p>
+            <strong>智能问答</strong>
+            <small>事故分析专题</small>
           </div>
         </div>
-        <div class="chat-model-control">
+
+        <div class="chat-sidebar-section">
+          <span>建议提问</span>
+          <button type="button" @click="message = '请结合当前页面内容解释一下关键风险。'">结合当前页面分析风险</button>
+          <button type="button" @click="message = '请从 PHM 和应急信息化角度分析这类事故应关注哪些数据。'">PHM 与应急数据</button>
+          <button type="button" @click="message = '请总结事故链路中告警闭环失效的技术原因。'">告警闭环复盘</button>
+        </div>
+
+        <div class="chat-sidebar-footer">
+          <span>模型</span>
           <el-select v-model="provider" aria-label="模型选择" size="small">
             <el-option label="通义千问 Qwen" value="qwen" />
           </el-select>
         </div>
-      </header>
+      </aside>
 
-      <div class="chat-messages" aria-live="polite">
-        <div class="chat-message-stream">
-          <article v-for="item in messages" :key="item.id" class="message-row" :class="[item.role, { pending: item.pending }]">
-            <div class="message-avatar" aria-hidden="true">
-              <el-icon v-if="item.role === 'user'"><UserFilled /></el-icon>
-              <el-icon v-else><ChatDotRound /></el-icon>
-            </div>
-            <div class="message-content">
-              <span class="message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
-              <div class="message-bubble">
-                <div class="markdown-body" v-html="renderMarkdown(item.content)" />
+      <main class="chat-main-panel">
+        <header class="chat-workspace-header">
+          <div class="chat-workspace-title">
+            <h1>事故分析与高铁信息化科普</h1>
+            <p>可联网检索、读取当前页面，并支持附件与语音转写线索。</p>
+          </div>
+        </header>
+
+        <div class="chat-messages" aria-live="polite">
+          <div class="chat-message-stream">
+            <article v-for="item in messages" :key="item.id" class="message-row" :class="[item.role, { pending: item.pending }]">
+              <div class="message-avatar" aria-hidden="true">
+                <el-icon v-if="item.role === 'user'"><UserFilled /></el-icon>
+                <el-icon v-else><ChatDotRound /></el-icon>
+              </div>
+              <div class="message-content">
+                <span class="message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
+                <div class="message-bubble">
+                  <div class="markdown-body" v-html="renderMarkdown(item.content)" />
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="chat-composer-area">
+          <div class="chat-composer">
+            <div v-if="files.length" class="file-list">
+              <div v-for="(file, index) in files" :key="file.name + file.size" class="file-item">
+                <el-icon><Document /></el-icon>
+                <span>{{ file.name }}</span>
+                <small>{{ Math.ceil(file.size / 1024) }} KB</small>
+                <el-tooltip content="移除附件" placement="top">
+                  <el-button text type="danger" :icon="Delete" aria-label="移除附件" @click="removeFile(index)" />
+                </el-tooltip>
               </div>
             </div>
-          </article>
-        </div>
-      </div>
 
-      <div class="chat-composer-area">
-        <div class="chat-composer">
-          <div v-if="files.length" class="file-list">
-            <div v-for="(file, index) in files" :key="file.name + file.size" class="file-item">
-              <el-icon><Document /></el-icon>
-              <span>{{ file.name }}</span>
-              <small>{{ Math.ceil(file.size / 1024) }} KB</small>
-              <el-tooltip content="移除附件" placement="top">
-                <el-button text type="danger" :icon="Delete" aria-label="移除附件" @click="removeFile(index)" />
-              </el-tooltip>
+            <el-input
+              v-model="message"
+              type="textarea"
+              :autosize="{ minRows: 2, maxRows: 6 }"
+              resize="none"
+              aria-label="输入问题"
+              placeholder="输入问题，支持结合当前页面进行分析"
+              @keydown="handleComposerKeydown"
+            />
+
+            <div class="composer-actions">
+              <div class="composer-tools">
+                <input
+                  ref="fileInput"
+                  class="visually-hidden-file"
+                  type="file"
+                  multiple
+                  accept="image/*,audio/*,.txt,.md,.pdf"
+                  @change="onFileChange"
+                />
+                <el-tooltip content="添加附件" placement="top">
+                  <el-button circle :icon="UploadFilled" aria-label="添加附件" @click="openFilePicker" />
+                </el-tooltip>
+                <el-tooltip :content="recording ? '停止录音' : '录制语音'" placement="top">
+                  <el-button
+                    v-if="!recording"
+                    circle
+                    :icon="Microphone"
+                    aria-label="录制语音"
+                    @click="startRecording"
+                  />
+                  <el-button
+                    v-else
+                    circle
+                    type="danger"
+                    :icon="Microphone"
+                    aria-label="停止录音"
+                    @click="stopRecording"
+                  />
+                </el-tooltip>
+              </div>
+
+              <el-button
+                type="primary"
+                class="composer-send"
+                :icon="Promotion"
+                :loading="sending"
+                :disabled="!canSend"
+                @click="send"
+              >
+                发送
+              </el-button>
             </div>
           </div>
-
-          <el-input
-            v-model="message"
-            type="textarea"
-            :autosize="{ minRows: 2, maxRows: 6 }"
-            resize="none"
-            aria-label="输入问题"
-            placeholder="输入问题，支持结合当前页面进行分析"
-            @keydown="handleComposerKeydown"
-          />
-
-          <div class="composer-actions">
-            <div class="composer-tools">
-              <input
-                ref="fileInput"
-                class="visually-hidden-file"
-                type="file"
-                multiple
-                accept="image/*,audio/*,.txt,.md,.pdf"
-                @change="onFileChange"
-              />
-              <el-tooltip content="添加附件" placement="top">
-                <el-button circle :icon="UploadFilled" aria-label="添加附件" @click="openFilePicker" />
-              </el-tooltip>
-              <el-tooltip :content="recording ? '停止录音' : '录制语音'" placement="top">
-                <el-button
-                  v-if="!recording"
-                  circle
-                  :icon="Microphone"
-                  aria-label="录制语音"
-                  @click="startRecording"
-                />
-                <el-button
-                  v-else
-                  circle
-                  type="danger"
-                  :icon="Microphone"
-                  aria-label="停止录音"
-                  @click="stopRecording"
-                />
-              </el-tooltip>
-            </div>
-
-            <el-button
-              type="primary"
-              class="composer-send"
-              :icon="Promotion"
-              :loading="sending"
-              :disabled="!canSend"
-              @click="send"
-            >
-              发送
-            </el-button>
-          </div>
         </div>
-      </div>
+      </main>
     </div>
   </section>
 </template>

@@ -1,12 +1,30 @@
 <script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Location } from '@element-plus/icons-vue'
 import railwayOverviewVideo from '@/assets/railway-overview.mp4'
 
+const route = useRoute()
+const overviewVideo = ref<HTMLVideoElement>()
+
 const highlights = [
-  { label: '事故主线', value: '脱轨、侵限、对向碰撞' },
-  { label: '复盘主题', value: '轨道结构、检测维护、告警闭环、应急协同' },
-  { label: '技术方向', value: '数字孪生、PHM、V&V、多模态智能体' },
+  { label: '事故主线', value: '断轨未识别，脱轨侵限并引发对向碰撞' },
+  { label: '复盘主题', value: '结构追溯、维护闭环、告警验证、应急联动' },
+  { label: '技术方向', value: '数字孪生、轨道PHM、告警V&V、5G-R智能体' },
 ]
+
+const pauseOverviewVideo = () => {
+  overviewVideo.value?.pause()
+}
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path !== '/') pauseOverviewVideo()
+  },
+)
+
+onBeforeUnmount(pauseOverviewVideo)
 </script>
 
 <template>
@@ -33,6 +51,7 @@ const highlights = [
       </div>
       <div class="track-map home-video-frame">
         <video
+          ref="overviewVideo"
           :src="railwayOverviewVideo"
           autoplay
           loop

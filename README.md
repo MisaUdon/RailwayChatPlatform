@@ -2,141 +2,234 @@
 
 阿达穆斯高铁事故多模态智能分析与高铁信息化科普平台。
 
-以 2026 年 1 月 18 日西班牙 Adamuz 高铁脱轨相撞事故为案例，围绕轨道结构、检测维护、监测告警、应急协同四大方向，结合 BIM 数字孪生、PHM、V&V 和多模态智能体等技术，开展高速铁路信息化技术科普与智能问答交互。
+项目以 2026 年 1 月 18 日西班牙 Adamuz 附近高速列车脱轨相撞事故为案例，围绕轨道结构状态、检测维护闭环、监测告警验证、邻线封锁与应急协同四条风险链路，构建事故专题、交互式虚拟情景演示和智能问答模块，用于高速铁路信息化课程设计与技术科普展示。
 
-> **注意**：事故专题内置内容用于课程设计和 IT 解决方案演示，不替代官方通报、调查报告或真实应急指挥依据。
+> 注意：事故专题内容用于课程设计、技术科普和 IT 解决方案演示，不替代官方通报、事故调查报告或真实铁路应急指挥依据。
+
+## 当前能力
+
+- 首页：展示平台入口、事故主线概括和铁路运行视频。视频保留在首页右侧复盘卡片中，按 1280x800 原始比例显示，支持播放、暂停、音量控制；离开首页后自动暂停。
+- 事件分析专题：提供事故概览、关键事实、复盘时间线和四条风险链路入口。
+- 四组技术科普：分别对应 BIM/CPS 数字孪生、轨道 PHM、多维告警 V&V、5G-R 应急智能体。
+- 虚拟情景演示：每条风险链路都有独立交互参数和反馈逻辑，用动态铁路场景解释技术机制。
+- 智能问答页：采用主流 AI 平台式布局，支持文本、附件、图片、录音和当前页面上下文提问。
+- AI 对话悬浮窗：在事件专题页面显示，进入页面时短暂提示“询问页面相关问题”，可围绕当前页面继续问答。
+- 联网搜索：Qwen 模型调用开启 `enable_search`，系统提示词要求默认主动使用 `web_search` 核验事实。
+- 当前页面分析：用户输入“结合当前页面”时，前端采集页面可见文本快照并随问题发送给模型。
+- 语音转写：浏览器录制的 webm 音频会先转成文字，再与音频附件一起上传给模型。
 
 ## 技术栈
 
 | 层级 | 技术 |
-|------|------|
-| 前端 | Vue 3 + TypeScript + Vite 7 + Element Plus + Pinia + Vue Router |
-| 后端 | Go 1.24 + Gin + GORM + SQLite (CGO) |
-| 构建 | Make + go:embed（单可执行文件交付） |
-| AI | 阿里云千问（DashScope）OpenAI 兼容接口，支持流式输出 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vite 7、Element Plus、Pinia、Vue Router、Three.js |
+| 后端 | Go 1.24、Gin、GORM、SQLite CGO |
+| AI | 阿里云通义千问 DashScope OpenAI 兼容接口 |
+| 构建 | Make、Vite、go:embed 单二进制交付 |
+| 数据 | SQLite 会话记录、本地上传附件目录 |
 
 ## 项目结构
 
-```
+```text
 RailwayChatPlat/
-├── frontend/                # Vue 3 前端
+├── frontend/
 │   └── src/
-│       ├── api/             # HTTP 请求层（axios）
-│       ├── components/      # 公共组件（浮动 AI 挂件）
-│       ├── data/            # 事故专题固定内容
-│       ├── layouts/         # 页面布局
-│       ├── router/          # Vue Router 路由配置
-│       ├── styles/          # 全局样式
-│       ├── utils/           # Markdown 渲染、页面上下文捕获
-│       └── views/           # 页面视图
-│           ├── HomeView.vue         # 首页
-│           ├── EventView.vue        # 事故专题页
-│           ├── CauseDetailView.vue  # 原因方案详情页
-│           └── ChatView.vue         # 多模态智能问答页
-├── backend/                 # Go 后端
-│   ├── cmd/server/          # 程序入口
+│       ├── api/                     # axios 请求封装
+│       ├── assets/                  # 图片、首页视频等静态资源
+│       ├── components/
+│       │   ├── FloatingAIWidget.vue # 事件页 AI 悬浮窗
+│       │   └── visualizations/      # 四组交互式风险链路演示
+│       ├── data/                    # 事故专题固定内容
+│       ├── layouts/                 # 主布局与导航
+│       ├── router/                  # Vue Router
+│       ├── styles/                  # 全局样式
+│       ├── utils/                   # Markdown、页面上下文、语音识别
+│       └── views/
+│           ├── HomeView.vue
+│           ├── EventView.vue
+│           ├── CauseDetailView.vue
+│           └── ChatView.vue
+├── backend/
+│   ├── cmd/server/                  # Go 服务入口
 │   └── internal/
-│       ├── app/             # 应用组装 + go:embed 前端产物
-│       ├── config/          # 环境变量与 .env 配置加载
-│       ├── database/        # SQLite 连接 + 版本化迁移
-│       ├── dto/             # 统一响应格式
-│       ├── handler/         # HTTP 处理器
-│       ├── middleware/       # CORS、RequestID 中间件
-│       ├── model/           # 数据模型（会话、消息、附件）
-│       ├── router/          # 路由注册 + SPA 回退
-│       └── service/         # 聊天业务逻辑 + 千问 API 适配
-├── data/                    # 运行时数据（SQLite、上传附件）
-├── Makefile                 # 构建与开发命令
-├── .env.example             # 环境变量模板
+│       ├── app/                     # 应用组装和嵌入前端产物
+│       ├── config/                  # 环境变量加载
+│       ├── database/                # SQLite 初始化和迁移
+│       ├── handler/                 # HTTP handler
+│       ├── middleware/              # CORS、RequestID
+│       ├── model/                   # 会话、消息、附件模型
+│       ├── router/                  # API 路由和 SPA fallback
+│       └── service/                 # 聊天业务和 Qwen 适配
+├── data/                            # 运行时数据库和上传文件
+├── Makefile
+├── .env.example
 └── README.md
 ```
 
-## 页面与路由
+## 页面路由
 
 | 路径 | 页面 | 说明 |
-|------|------|------|
-| `/` | 首页 | 平台介绍，快速进入事故专题或智能问答 |
-| `/event` | 事故专题 | 事故概览、关键事实、信息化复盘时间线、四类原因方案 |
-| `/event/causes/:slug` | 原因方案详情 | BIM 数字孪生、PHM、V&V 告警、应急联动等可视化流程 |
-| `/chat` | 智能问答 | 文本输入、附件上传、浏览器录音、千问多模态对话 |
+| --- | --- | --- |
+| `/` | 首页 | 平台介绍、事故主线、运行视频、专题与问答入口 |
+| `/event` | 事件分析专题 | 事故概览、关键事实、时间线、四条风险链路 |
+| `/event/causes/:slug` | 风险链路详情 | 技术说明、证据关注点、解决方案和虚拟情景演示 |
+| `/chat` | 智能问答 | 完整 AI 对话工作台，支持附件、语音和当前页面上下文 |
 
-所有页面均可通过右下角**浮动 AI 挂件**唤起智能问答，支持"结合当前页面"上下文对话。
+AI 悬浮窗目前只在 `/event` 和 `/event/causes/:slug` 页面显示。
 
 ## 环境要求
 
 - Go 1.24+
 - Node.js 20+
 - npm 10+
-- macOS/Linux 上需有可用的 C 编译器（SQLite 驱动依赖 CGO）
+- macOS/Linux 需要可用 C 编译器，因为 SQLite 驱动依赖 CGO
+- 浏览器语音转写依赖浏览器 Web Speech API，可用性取决于浏览器支持情况
 
-## 快速开始
+## 配置
 
-### 1. 配置环境变量
+复制环境变量模板：
 
 ```bash
 cp .env.example .env
 ```
 
-编辑 `.env`，填入千问 API Key：
+编辑 `.env`。不要把真实 API Key 提交到版本库。
 
 ```env
+APP_ENV=development
+SERVER_PORT=8080
+
+DATABASE_PATH=./data/app.db
+UPLOAD_DIR=./data/uploads
+MAX_UPLOAD_MB=10
+
 DEFAULT_PROVIDER=qwen
-QWEN_API_KEY=你的千问APIKey
+QWEN_API_KEY=你的通义千问APIKey
 QWEN_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 QWEN_CHAT_MODEL=qwen-plus
 QWEN_VISION_MODEL=qwen-vl-plus
-MAX_UPLOAD_MB=10
 ```
 
-### 2. 安装依赖
+### 模型配置说明
+
+- `QWEN_CHAT_MODEL`：普通文本、联网搜索、页面上下文分析使用的模型。
+- `QWEN_VISION_MODEL`：上传图片时自动切换到视觉模型。
+- 当前 Qwen 请求参数包含 `enable_thinking: true`、`enable_search: true`、`result_format: "message"`、`stream: true`、`incremental_output: true`。
+- `web_search` 通过 Qwen 内置联网能力启用；`web_extractor` 不在本地注册，系统提示词会要求模型在公网 URL 场景下按需使用内置抽取能力。
+
+## 安装依赖
+
+使用 Make：
 
 ```bash
 make install
 ```
 
-### 3. 启动开发环境
-
-分别打开两个终端：
+不使用 Make：
 
 ```bash
-make dev-backend   # Go 后端 → http://localhost:8080
+cd frontend
+npm install
 ```
 
 ```bash
-make dev-frontend  # Vite 前端 → http://localhost:5173
+cd backend
+go mod download
 ```
 
-访问 `http://localhost:5173`，Vite 会将 `/api` 请求代理转发到后端。
+## 开发运行
 
-### 4. 本地构建
+推荐开两个终端分别运行前后端。
+
+使用 Make：
+
+```bash
+make dev-backend
+```
+
+```bash
+make dev-frontend
+```
+
+不使用 Make：
+
+```bash
+cd backend
+go run ./cmd/server
+```
+
+```bash
+cd frontend
+npm run dev
+```
+
+访问：
+
+- 前端开发服务：http://localhost:5173
+- 后端服务：http://localhost:8080
+
+开发时访问 `http://localhost:5173`，Vite 会把 `/api` 请求代理到后端。需要频繁预览前端改动时，保持 `npm run dev` 运行即可，不需要每次构建 Go 二进制。
+
+## 构建与运行
 
 ```bash
 make build
 ./railway-chat-platform
 ```
 
-访问 `http://localhost:8080`。Vue 构建产物已通过 `go:embed` 打包进 Go 可执行文件，无需额外部署前端。
+构建流程会先执行前端 `vue-tsc -b && vite build`，再把产物写入 `backend/internal/app/web`，最后由 Go 通过 `go:embed` 打包进 `railway-chat-platform`。运行后访问：
 
-### 5. 运行测试
+```text
+http://localhost:8080
+```
+
+不使用 Make：
+
+```bash
+cd frontend
+npm run build
+```
+
+```bash
+cd backend
+go build -o ../railway-chat-platform ./cmd/server
+cd ..
+./railway-chat-platform
+```
+
+## 测试
 
 ```bash
 make test
 ```
 
-## API 接口
+等价于：
+
+```bash
+cd frontend
+npm run type-check
+```
+
+```bash
+cd backend
+go test ./...
+```
+
+## API
 
 ### `POST /api/v1/chat/messages`
 
-发送消息和附件，获取智能体回复。
+发送消息、附件、页面上下文和语音转写，返回模型回复。
 
-**请求格式**：`multipart/form-data`
+请求格式：`multipart/form-data`
 
 | 字段 | 类型 | 说明 |
-|------|------|------|
-| `session_id` | string | 会话 ID（可选，为空则创建新会话） |
-| `provider` | string | 模型提供方（可选，默认 `qwen`） |
-| `message` | string | 文本消息 |
-| `files` | file[] | 附件文件（图片/文本/音频/PDF） |
+| --- | --- | --- |
+| `session_id` | string | 会话 ID，可为空 |
+| `provider` | string | 模型提供方，默认 `qwen` |
+| `message` | string | 用户文本问题 |
+| `files` | file[] | 附件，支持图片、文本、音频、PDF 元信息 |
+| `audio_transcripts` | JSON string | 语音附件转写结果，格式为 `[{ "name": "...", "text": "..." }]` |
 | `use_current_page` | bool | 是否启用当前页面上下文 |
 | `page_url` | string | 当前页面 URL |
 | `page_title` | string | 当前页面标题 |
@@ -144,53 +237,31 @@ make test
 
 ### `GET /api/v1/chat/sessions/:session_id`
 
-读取会话历史，包含消息列表和附件记录。
+读取指定会话历史，返回会话、消息和附件记录。
 
-## 多模态支持
+## 附件处理
 
-| 文件类型 | 处理方式 |
-|----------|----------|
-| 图片 (png/jpg/gif/webp) | 转为 `data:image/...;base64` 传入视觉模型 |
-| 文本 (txt/md) | 提取文本片段（≤3000 字）进入提示词 |
-| 音频 (webm/m4a/mp3/wav) | 浏览器录音会同步转写为文字，并随音频附件进入提示词；普通上传音频仅保存元信息 |
-| PDF | 保存文件并记录元信息（文本解析待接入） |
+| 类型 | 当前处理方式 |
+| --- | --- |
+| 图片 | 转为 data URL，进入视觉模型消息内容 |
+| 文本、Markdown | 读取文本摘录，合入用户提示词 |
+| 浏览器录音 webm | 保存附件，同时把浏览器语音转写文本合入提示词 |
+| 其他音频 | 保存附件；没有转写时只记录元信息，不猜测音频内容 |
+| PDF | 保存附件并记录元信息，文本解析尚未接入 |
 
-## 智能体特性
+## 运行时数据
 
-- **流式输出**：千问 API 流式响应，前端实时渲染 Markdown
-- **联网搜索**：系统提示词要求模型主动调用 `web_search` 核验事实
-- **页面感知**：用户输入"结合当前页面"时，自动捕获页面可见文本作为对话上下文
-- **附件理解**：支持图文混合提问，模型同时接收文本和图片
+- SQLite 数据库：`data/app.db`
+- 上传附件：`data/uploads/`
 
-## 配置参考
+首次启动会自动创建运行目录和数据库表。删除 `data/app.db` 后重启会重建会话、消息和附件表。事故专题内容由前端固定数据维护，不依赖数据库。
 
-全部配置通过环境变量或 `.env` 文件提供。模型 API Key 仅在 Go 后端读取，前端不接触密钥。
+## 设计与交互备注
 
-```env
-# 运行环境
-APP_ENV=development
-SERVER_PORT=8080
-
-# 数据存储
-DATABASE_PATH=./data/app.db
-UPLOAD_DIR=./data/uploads
-MAX_UPLOAD_MB=10
-
-# AI 模型
-DEFAULT_PROVIDER=qwen
-
-QWEN_API_KEY=
-QWEN_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-QWEN_CHAT_MODEL=qwen-plus
-QWEN_VISION_MODEL=qwen-vl-plus
-```
-
-## 数据库
-
-- SQLite：`data/app.db`（自动创建，含版本化迁移）
-- 上传附件：`data/uploads/`（按日期分目录存储）
-
-删除 `data/app.db` 后重启，会自动重建 `chat_sessions`、`chat_messages`、`attachments` 三张表。事故专题和科普内容由前端固定数据维护，不依赖数据库。
+- 首页被限制在一屏内呈现，避免滚动条；首页视频离开路由时会自动暂停。
+- 事件专题的四条风险链路均提供独立参数化虚拟情景，不同链路的输入参数和反馈逻辑不完全相同。
+- AI 悬浮窗进入事件页时会短暂展示“询问页面相关问题”，提示用户可针对当前页面提问。
+- 智能问答页和悬浮窗采用白底、浅灰侧栏、细边框、10px 圆角的主流 AI 平台式排版。
 
 ## License
 

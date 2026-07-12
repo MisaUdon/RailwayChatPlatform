@@ -19,7 +19,7 @@ const navigate = (path: string) => {
 </script>
 
 <template>
-  <el-container class="app-shell" :class="{ 'chat-route': route.path === '/chat' }">
+  <el-container class="app-shell" :class="{ 'chat-route': route.path === '/chat', 'home-route': route.path === '/' }">
     <el-header class="app-header">
       <RouterLink class="brand" to="/">
         <img class = "brand-logo" src = "@/assets/BJTU.png" alt = "logo"/>

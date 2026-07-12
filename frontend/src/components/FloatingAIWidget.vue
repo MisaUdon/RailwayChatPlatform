@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ChatDotRound, Close, Delete, Document, Microphone, Promotion, UploadFilled } from '@element-plus/icons-vue'
 
@@ -13,6 +14,7 @@ interface UIMessage extends ChatMessage {
 }
 
 const open = ref(false)
+const route = useRoute()
 const provider = ref('qwen')
 const sessionId = ref('')
 const message = ref('请结合当前页面内容解释一下关键风险。')
@@ -20,23 +22,53 @@ const floatingFileInput = ref<HTMLInputElement>()
 const files = ref<File[]>([])
 const sending = ref(false)
 const recording = ref(false)
+const hintVisible = ref(false)
 const mediaRecorder = ref<MediaRecorder>()
 const speechTranscriber = ref<SpeechTranscriber>()
 const audioChunks = ref<Blob[]>([])
 const audioTranscripts = ref<AudioTranscript[]>([])
+let hintTimer: number | undefined
 const messages = ref<UIMessage[]>([
   {
     id: 'floating-welcome',
     session_id: '',
     role: 'assistant',
     provider: 'qwen',
-    content: '可以围绕事故事实、原因详情和高铁信息化技术进行问答，也支持录制语音作为线索附件。',
+    content: '可以围绕事故事实、原因详情和高铁信息化技术进行问答。',
     created_at: new Date().toISOString(),
   },
 ])
 
 const canSend = computed(() => Boolean(message.value.trim() || files.value.length) && !sending.value)
 const openFilePicker = () => floatingFileInput.value?.click()
+
+const hideHint = () => {
+  if (hintTimer) window.clearTimeout(hintTimer)
+  hintTimer = undefined
+  hintVisible.value = false
+}
+
+const showHint = () => {
+  if (open.value) return
+  if (hintTimer) window.clearTimeout(hintTimer)
+  hintVisible.value = true
+  hintTimer = window.setTimeout(() => {
+    hintVisible.value = false
+    hintTimer = undefined
+  }, 2600)
+}
+
+onMounted(showHint)
+onBeforeUnmount(hideHint)
+
+watch(
+  () => route.fullPath,
+  () => showHint(),
+)
+
+watch(open, (value) => {
+  if (value) hideHint()
+})
 
 const onFileChange = (event: Event) => {
   const input = event.target as HTMLInputElement
@@ -170,6 +202,12 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
 
 <template>
   <div class="floating-ai">
+    <transition name="floating-ai-hint">
+      <div v-if="!open && hintVisible" class="floating-ai-hint" role="status">
+        询问页面相关问题
+      </div>
+    </transition>
+
     <section v-if="open" class="floating-ai-panel" aria-label="AI 事故问答">
       <header class="floating-ai-header">
         <div class="floating-ai-brand">
