@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Location } from '@element-plus/icons-vue'
+import railwayOverviewVideo from '@/assets/railway-overview.mp4'
 
 const highlights = [
   { label: '事故主线', value: '脱轨、侵限、对向碰撞' },
@@ -30,12 +31,16 @@ const highlights = [
         <el-icon><Location /></el-icon>
         <span>Adamuz 事故复盘</span>
       </div>
-      <div class="track-map">
-        <span class="track-line main"></span>
-        <span class="track-line side"></span>
-        <span class="train-node train-a">Iryo</span>
-        <span class="train-node train-b">Renfe</span>
-        <span class="risk-node">断轨</span>
+      <div class="track-map home-video-frame">
+        <video
+          :src="railwayOverviewVideo"
+          autoplay
+          loop
+          controls
+          playsinline
+          preload="metadata"
+          aria-label="高速铁路运行场景视频"
+        ></video>
       </div>
       <div class="hero-metrics">
         <div v-for="item in highlights" :key="item.label">

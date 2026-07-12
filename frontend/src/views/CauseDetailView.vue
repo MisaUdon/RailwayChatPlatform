@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { ArrowLeft, Connection, DataLine, MagicStick, Reading, Tickets } from '@element-plus/icons-vue'
+import { ArrowLeft, DataLine, MagicStick, Reading, Tickets } from '@element-plus/icons-vue'
 
+import InteractiveRiskLab from '@/components/visualizations/InteractiveRiskLab.vue'
 import { findCause } from '@/data/content'
 
 const route = useRoute()
@@ -102,33 +103,7 @@ const cause = computed(() => findCause(String(route.params.slug)))
         </section>
       </div>
 
-      <section v-if="tech.visualization" class="info-panel visual-card" :class="`visual-${tech.visualization.kind}`">
-        <div class="panel-title">
-          <el-icon><Connection /></el-icon>
-          <strong>{{ tech.visualization.title }}</strong>
-        </div>
-        <p class="body-copy">{{ tech.visualization.description }}</p>
-
-        <div class="flow-visual">
-          <div v-for="(stage, index) in tech.visualization.stages" :key="stage" class="flow-node">
-            <span>{{ String(index + 1).padStart(2, '0') }}</span>
-            <strong>{{ stage }}</strong>
-          </div>
-        </div>
-
-        <div v-if="tech.visualization.metrics.length" class="impact-visual">
-          <div v-for="metric in tech.visualization.metrics" :key="metric.label" class="impact-row">
-            <div class="impact-label">
-              <strong>{{ metric.label }}</strong>
-              <small>{{ metric.note }}</small>
-            </div>
-            <div class="impact-bar" :aria-label="`${metric.label} ${metric.value}%`">
-              <span :style="{ width: `${metric.value}%` }"></span>
-            </div>
-            <b>{{ metric.value }}%</b>
-          </div>
-        </div>
-      </section>
+      <InteractiveRiskLab v-if="tech.visualization" :visualization="tech.visualization" />
     </section>
   </section>
 
