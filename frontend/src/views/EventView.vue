@@ -15,7 +15,7 @@ import { causeSolutions, incidentFacts, incidentOverview, incidentTimeline } fro
     <section class="cause-section">
       <div class="section-heading event-cause-heading">
         <el-tag type="danger" effect="dark">潜在原因与解决方案</el-tag>
-        <h2>四条风险链路，对应四组信息化治理能力</h2>
+        <h2>四条风险链路</h2>
       </div>
 
       <div class="cause-grid">

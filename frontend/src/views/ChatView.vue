@@ -14,7 +14,7 @@ interface UIMessage extends ChatMessage {
 
 const provider = ref('qwen')
 const sessionId = ref('')
-const message = ref('请从 PHM 和应急信息化角度分析这类事故应关注哪些数据。')
+const message = ref('')
 const fileInput = ref<HTMLInputElement>()
 const files = ref<File[]>([])
 const sending = ref(false)
@@ -117,7 +117,7 @@ const send = async () => {
     session_id: sessionId.value,
     role: 'assistant',
     provider: provider.value,
-    content: '正在分析问题与附件……',
+    content: '正在思考……',
     created_at: new Date().toISOString(),
     pending: true,
   }
@@ -201,7 +201,6 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
         <header class="chat-workspace-header">
           <div class="chat-workspace-title">
             <h1>事故分析与高铁信息化科普</h1>
-            <p>可联网检索、读取当前页面，并支持附件与语音转写线索。</p>
           </div>
         </header>
 
@@ -213,7 +212,7 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
                 <el-icon v-else><ChatDotRound /></el-icon>
               </div>
               <div class="message-content">
-                <span class="message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
+                <span class="message-role">{{ item.role === 'user' ? '你' : '智能助手' }}</span>
                 <div class="message-bubble">
                   <div class="markdown-body" v-html="renderMarkdown(item.content)" />
                 </div>
@@ -241,7 +240,7 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
               :autosize="{ minRows: 2, maxRows: 6 }"
               resize="none"
               aria-label="输入问题"
-              placeholder="输入问题，支持结合当前页面进行分析"
+              placeholder="输入问题"
               @keydown="handleComposerKeydown"
             />
 

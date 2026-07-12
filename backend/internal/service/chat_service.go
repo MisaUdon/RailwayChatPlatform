@@ -443,6 +443,23 @@ func parseResponseText(data []byte) (string, bool) {
 }
 
 func parseChatCompletionStream(data []byte) (string, error) {
+	text, err := parseChatCompletionSSE(data)
+	if err != nil {
+		return "", err
+	}
+	if text != "" {
+		return text, nil
+	}
+	if text, ok := parseChatCompletionJSON(data); ok {
+		return text, nil
+	}
+	if text, ok := parseResponseText(data); ok {
+		return text, nil
+	}
+	return "", fmt.Errorf("provider returned empty streamed content")
+}
+
+func parseChatCompletionSSE(data []byte) (string, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 1024), 2<<20)
 
@@ -460,7 +477,7 @@ func parseChatCompletionStream(data []byte) (string, error) {
 		var chunk struct {
 			Choices []struct {
 				Delta struct {
-					Content string `json:"content"`
+					Content json.RawMessage `json:"content"`
 				} `json:"delta"`
 				Message struct {
 					Content json.RawMessage `json:"content"`
@@ -471,24 +488,94 @@ func parseChatCompletionStream(data []byte) (string, error) {
 			continue
 		}
 		for _, choice := range chunk.Choices {
-			builder.WriteString(choice.Delta.Content)
-			if len(choice.Message.Content) == 0 {
-				continue
-			}
-			var text string
-			if err := json.Unmarshal(choice.Message.Content, &text); err == nil {
-				builder.WriteString(text)
-			}
+			appendRawContent(&builder, choice.Delta.Content)
+			appendRawContent(&builder, choice.Message.Content)
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return "", err
 	}
 	text := strings.TrimSpace(builder.String())
-	if text == "" {
-		return "", fmt.Errorf("provider returned empty streamed content")
-	}
 	return text, nil
+}
+
+func parseChatCompletionJSON(data []byte) (string, bool) {
+	var parsed struct {
+		Choices []struct {
+			Delta struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"delta"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		return "", false
+	}
+
+	var builder strings.Builder
+	for _, choice := range parsed.Choices {
+		appendRawContent(&builder, choice.Delta.Content)
+		appendRawContent(&builder, choice.Message.Content)
+	}
+	text := strings.TrimSpace(builder.String())
+	return text, text != ""
+}
+
+func appendRawContent(builder *strings.Builder, raw json.RawMessage) {
+	if text := rawContentText(raw); text != "" {
+		builder.WriteString(text)
+	}
+}
+
+func rawContentText(raw json.RawMessage) string {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
+		return ""
+	}
+
+	var text string
+	if err := json.Unmarshal(raw, &text); err == nil {
+		return text
+	}
+
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(raw, &parts); err == nil {
+		var builder strings.Builder
+		for _, part := range parts {
+			if part.Type != "" && part.Type != "text" && part.Type != "output_text" {
+				continue
+			}
+			if strings.TrimSpace(part.Text) == "" {
+				continue
+			}
+			if builder.Len() > 0 {
+				builder.WriteString("\n")
+			}
+			builder.WriteString(part.Text)
+		}
+		return builder.String()
+	}
+
+	var object struct {
+		Type    string `json:"type"`
+		Text    string `json:"text"`
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal(raw, &object); err == nil {
+		if object.Type != "" && object.Type != "text" && object.Type != "output_text" {
+			return ""
+		}
+		if strings.TrimSpace(object.Text) != "" {
+			return object.Text
+		}
+		return object.Content
+	}
+	return ""
 }
 
 func audioTranscriptsByName(transcripts []AudioTranscript) map[string]string {
