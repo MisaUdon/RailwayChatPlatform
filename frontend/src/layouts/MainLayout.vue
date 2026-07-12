@@ -19,7 +19,7 @@ const navigate = (path: string) => {
 </script>
 
 <template>
-  <el-container class="app-shell">
+  <el-container class="app-shell" :class="{ 'chat-route': route.path === '/chat' }">
     <el-header class="app-header">
       <RouterLink class="brand" to="/">
         <img class = "brand-logo" src = "@/assets/BJTU.png" alt = "logo"/>
@@ -38,6 +38,5 @@ const navigate = (path: string) => {
 
     <el-main class="app-main"><slot /></el-main>
     <FloatingAIWidget v-if="showFloatingAI" />
-    <el-footer class="app-footer">BJTU · 2026.07</el-footer>
   </el-container>
 </template>

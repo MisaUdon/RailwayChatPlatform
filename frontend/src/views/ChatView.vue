@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ChatDotRound, Delete, Microphone, Picture, UploadFilled } from '@element-plus/icons-vue'
+import { ChatDotRound, Delete, Document, Microphone, Promotion, UploadFilled, UserFilled } from '@element-plus/icons-vue'
 
-import { sendChatMessage, type ChatMessage } from '@/api/chat'
+import { sendChatMessage, type AudioTranscript, type ChatMessage } from '@/api/chat'
 import { renderMarkdown } from '@/utils/markdown'
 import { captureCurrentPageContext, shouldUseCurrentPage } from '@/utils/pageContext'
+import { createSpeechTranscriber, type SpeechTranscriber } from '@/utils/speechRecognition'
 
 interface UIMessage extends ChatMessage {
   pending?: boolean
@@ -14,11 +15,14 @@ interface UIMessage extends ChatMessage {
 const provider = ref('qwen')
 const sessionId = ref('')
 const message = ref('请从 PHM 和应急信息化角度分析这类事故应关注哪些数据。')
+const fileInput = ref<HTMLInputElement>()
 const files = ref<File[]>([])
 const sending = ref(false)
 const recording = ref(false)
 const mediaRecorder = ref<MediaRecorder>()
+const speechTranscriber = ref<SpeechTranscriber>()
 const audioChunks = ref<Blob[]>([])
+const audioTranscripts = ref<AudioTranscript[]>([])
 const messages = ref<UIMessage[]>([
   {
     id: 'welcome',
@@ -30,14 +34,24 @@ const messages = ref<UIMessage[]>([
     created_at: new Date().toISOString(),
   },
 ])
+const canSend = computed(() => Boolean(message.value.trim() || files.value.length) && !sending.value)
+
+const openFilePicker = () => fileInput.value?.click()
 
 const onFileChange = (event: Event) => {
   const input = event.target as HTMLInputElement
   files.value = Array.from(input.files ?? [])
+  audioTranscripts.value = audioTranscripts.value.filter((item) =>
+    files.value.some((file) => file.name === item.name),
+  )
 }
 
 const removeFile = (index: number) => {
+  const removed = files.value[index]
   files.value.splice(index, 1)
+  if (removed) {
+    audioTranscripts.value = audioTranscripts.value.filter((item) => item.name !== removed.name)
+  }
 }
 
 const startRecording = async () => {
@@ -49,6 +63,7 @@ const startRecording = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     audioChunks.value = []
+    speechTranscriber.value = createSpeechTranscriber()
     const recorder = new MediaRecorder(stream)
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) audioChunks.value.push(event.data)
@@ -58,11 +73,17 @@ const startRecording = async () => {
       const blob = new Blob(audioChunks.value, { type: recorder.mimeType || 'audio/webm' })
       const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type || 'audio/webm' })
       files.value.push(file)
+      const transcript = speechTranscriber.value?.text()
+      if (transcript) {
+        audioTranscripts.value.push({ name: file.name, text: transcript })
+      }
+      speechTranscriber.value = undefined
       recording.value = false
       ElMessage.success('语音已添加为附件')
     }
     mediaRecorder.value = recorder
     recorder.start()
+    speechTranscriber.value?.start()
     recording.value = true
   } catch {
     ElMessage.error('无法访问麦克风，请检查浏览器权限')
@@ -70,6 +91,7 @@ const startRecording = async () => {
 }
 
 const stopRecording = () => {
+  speechTranscriber.value?.stop()
   if (mediaRecorder.value?.state === 'recording') {
     mediaRecorder.value.stop()
   }
@@ -103,8 +125,12 @@ const send = async () => {
 
   const currentMessage = message.value
   const currentFiles = [...files.value]
+  const currentAudioTranscripts = audioTranscripts.value.filter((item) =>
+    currentFiles.some((file) => file.name === item.name),
+  )
   message.value = ''
   files.value = []
+  audioTranscripts.value = []
   sending.value = true
 
   await nextTick()
@@ -117,6 +143,7 @@ const send = async () => {
       message: currentMessage,
       files: currentFiles,
       currentPage,
+      audioTranscripts: currentAudioTranscripts,
     })
     const data = response.data.data
     sessionId.value = data.session.id
@@ -135,75 +162,117 @@ const send = async () => {
     sending.value = false
   }
 }
+
+const handleComposerKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (canSend.value) void send()
+}
 </script>
 
 <template>
   <section class="page-section chat-page">
-    <div class="page-heading compact">
-      <el-tag type="primary" effect="dark">多模态智能体</el-tag>
-      <h1>事故分析与高铁信息化科普</h1>
-    </div>
-
-    <div class="chat-layout">
-      <el-card shadow="never" class="chat-panel">
-
-        <div class="chat-messages">
-          <div v-for="item in messages" :key="item.id" class="message-row" :class="item.role">
-            <div class="message-bubble">
-              <span class="message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
-              <div class="markdown-body" v-html="renderMarkdown(item.content)" />
-            </div>
+    <div class="chat-workspace">
+      <header class="chat-workspace-header">
+        <div class="chat-workspace-title">
+          <span class="chat-title-icon"><el-icon><ChatDotRound /></el-icon></span>
+          <div>
+            <h1>事故分析与高铁信息化科普</h1>
+            <p>多模态智能体</p>
           </div>
         </div>
-      </el-card>
+        <div class="chat-model-control">
+          <el-select v-model="provider" aria-label="模型选择" size="small">
+            <el-option label="通义千问 Qwen" value="qwen" />
+          </el-select>
+        </div>
+      </header>
 
-      <el-card shadow="never" class="composer-panel">
-        <template #header><strong>设置</strong></template>
-
-        <el-form label-position="top">
-          <el-form-item label="模型">
-            <el-select v-model="provider" class="full-width">
-              <el-option label="通义千问 Qwen" value="qwen" />
-            </el-select>
-          </el-form-item>
-
-          <el-form-item label="问题">
-            <el-input
-              v-model="message"
-              type="textarea"
-              :rows="7"
-              resize="none"
-              placeholder="请输入您的问题。"
-            />
-          </el-form-item>
-          <div class="voice-row">
-              <el-button v-if="!recording" :icon="Microphone" @click="startRecording">录制语音</el-button>
-              <el-button v-else type="danger" :icon="Microphone" @click="stopRecording">停止录音</el-button>
-              <small class="muted">{{ recording ? '录音中，停止后会自动加入附件。' : '语音会作为多模态附件随问题发送。' }}</small>
-          </div>
-
-          <el-form-item label="附件">
-            <label class="upload-box">
-              <el-icon><UploadFilled/></el-icon>
-              <span>点击选择文件(图片、音频、文档)</span>
-              <input type="file" multiple accept="image/*,audio/*,.txt,.md,.pdf" @change="onFileChange" />
-            </label>
-
-            <div v-if="files.length" class="file-list">
-              <div v-for="(file, index) in files" :key="file.name + file.size" class="file-item">
-                <el-icon><Picture /></el-icon>
-                <span>{{ file.name }}</span>
-                <small>{{ Math.ceil(file.size / 1024) }} KB</small>
-                <el-button text type="danger" :icon="Delete" @click="removeFile(index)" />
+      <div class="chat-messages" aria-live="polite">
+        <div class="chat-message-stream">
+          <article v-for="item in messages" :key="item.id" class="message-row" :class="[item.role, { pending: item.pending }]">
+            <div class="message-avatar" aria-hidden="true">
+              <el-icon v-if="item.role === 'user'"><UserFilled /></el-icon>
+              <el-icon v-else><ChatDotRound /></el-icon>
+            </div>
+            <div class="message-content">
+              <span class="message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
+              <div class="message-bubble">
+                <div class="markdown-body" v-html="renderMarkdown(item.content)" />
               </div>
             </div>
-          </el-form-item>
+          </article>
+        </div>
+      </div>
 
-          <el-button type="primary" size="large" class="full-width" :loading="sending" @click="send">
-            发送
-          </el-button>
-        </el-form>
-      </el-card>
+      <div class="chat-composer-area">
+        <div class="chat-composer">
+          <div v-if="files.length" class="file-list">
+            <div v-for="(file, index) in files" :key="file.name + file.size" class="file-item">
+              <el-icon><Document /></el-icon>
+              <span>{{ file.name }}</span>
+              <small>{{ Math.ceil(file.size / 1024) }} KB</small>
+              <el-tooltip content="移除附件" placement="top">
+                <el-button text type="danger" :icon="Delete" aria-label="移除附件" @click="removeFile(index)" />
+              </el-tooltip>
+            </div>
+          </div>
+
+          <el-input
+            v-model="message"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 6 }"
+            resize="none"
+            aria-label="输入问题"
+            placeholder="输入问题，支持结合当前页面进行分析"
+            @keydown="handleComposerKeydown"
+          />
+
+          <div class="composer-actions">
+            <div class="composer-tools">
+              <input
+                ref="fileInput"
+                class="visually-hidden-file"
+                type="file"
+                multiple
+                accept="image/*,audio/*,.txt,.md,.pdf"
+                @change="onFileChange"
+              />
+              <el-tooltip content="添加附件" placement="top">
+                <el-button circle :icon="UploadFilled" aria-label="添加附件" @click="openFilePicker" />
+              </el-tooltip>
+              <el-tooltip :content="recording ? '停止录音' : '录制语音'" placement="top">
+                <el-button
+                  v-if="!recording"
+                  circle
+                  :icon="Microphone"
+                  aria-label="录制语音"
+                  @click="startRecording"
+                />
+                <el-button
+                  v-else
+                  circle
+                  type="danger"
+                  :icon="Microphone"
+                  aria-label="停止录音"
+                  @click="stopRecording"
+                />
+              </el-tooltip>
+            </div>
+
+            <el-button
+              type="primary"
+              class="composer-send"
+              :icon="Promotion"
+              :loading="sending"
+              :disabled="!canSend"
+              @click="send"
+            >
+              发送
+            </el-button>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 </template>

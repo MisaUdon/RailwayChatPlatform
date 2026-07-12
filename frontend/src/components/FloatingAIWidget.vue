@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { ChatDotRound, Close, Delete, Microphone, Promotion, UploadFilled } from '@element-plus/icons-vue'
+import { ChatDotRound, Close, Delete, Document, Microphone, Promotion, UploadFilled } from '@element-plus/icons-vue'
 
-import { sendChatMessage, type ChatMessage } from '@/api/chat'
+import { sendChatMessage, type AudioTranscript, type ChatMessage } from '@/api/chat'
 import { renderMarkdown } from '@/utils/markdown'
 import { captureCurrentPageContext, shouldUseCurrentPage } from '@/utils/pageContext'
+import { createSpeechTranscriber, type SpeechTranscriber } from '@/utils/speechRecognition'
 
 interface UIMessage extends ChatMessage {
   pending?: boolean
@@ -15,11 +16,14 @@ const open = ref(false)
 const provider = ref('qwen')
 const sessionId = ref('')
 const message = ref('请结合当前页面内容解释一下关键风险。')
+const floatingFileInput = ref<HTMLInputElement>()
 const files = ref<File[]>([])
 const sending = ref(false)
 const recording = ref(false)
 const mediaRecorder = ref<MediaRecorder>()
+const speechTranscriber = ref<SpeechTranscriber>()
 const audioChunks = ref<Blob[]>([])
+const audioTranscripts = ref<AudioTranscript[]>([])
 const messages = ref<UIMessage[]>([
   {
     id: 'floating-welcome',
@@ -31,16 +35,24 @@ const messages = ref<UIMessage[]>([
   },
 ])
 
-const statusText = computed(() => (recording.value ? '正在录音' : sessionId.value || '新会话'))
+const canSend = computed(() => Boolean(message.value.trim() || files.value.length) && !sending.value)
+const openFilePicker = () => floatingFileInput.value?.click()
 
 const onFileChange = (event: Event) => {
   const input = event.target as HTMLInputElement
   files.value.push(...Array.from(input.files ?? []))
+  audioTranscripts.value = audioTranscripts.value.filter((item) =>
+    files.value.some((file) => file.name === item.name),
+  )
   input.value = ''
 }
 
 const removeFile = (index: number) => {
+  const removed = files.value[index]
   files.value.splice(index, 1)
+  if (removed) {
+    audioTranscripts.value = audioTranscripts.value.filter((item) => item.name !== removed.name)
+  }
 }
 
 const startRecording = async () => {
@@ -52,6 +64,7 @@ const startRecording = async () => {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     audioChunks.value = []
+    speechTranscriber.value = createSpeechTranscriber()
     const recorder = new MediaRecorder(stream)
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) audioChunks.value.push(event.data)
@@ -61,11 +74,17 @@ const startRecording = async () => {
       const blob = new Blob(audioChunks.value, { type: recorder.mimeType || 'audio/webm' })
       const file = new File([blob], `voice-${Date.now()}.webm`, { type: blob.type || 'audio/webm' })
       files.value.push(file)
+      const transcript = speechTranscriber.value?.text()
+      if (transcript) {
+        audioTranscripts.value.push({ name: file.name, text: transcript })
+      }
+      speechTranscriber.value = undefined
       recording.value = false
       ElMessage.success('语音已添加为附件')
     }
     mediaRecorder.value = recorder
     recorder.start()
+    speechTranscriber.value?.start()
     recording.value = true
   } catch {
     ElMessage.error('无法访问麦克风，请检查浏览器权限')
@@ -73,6 +92,7 @@ const startRecording = async () => {
 }
 
 const stopRecording = () => {
+  speechTranscriber.value?.stop()
   if (mediaRecorder.value?.state === 'recording') {
     mediaRecorder.value.stop()
   }
@@ -106,8 +126,12 @@ const send = async () => {
 
   const currentMessage = message.value
   const currentFiles = [...files.value]
+  const currentAudioTranscripts = audioTranscripts.value.filter((item) =>
+    currentFiles.some((file) => file.name === item.name),
+  )
   message.value = ''
   files.value = []
+  audioTranscripts.value = []
   sending.value = true
 
   await nextTick()
@@ -120,6 +144,7 @@ const send = async () => {
       message: currentMessage,
       files: currentFiles,
       currentPage,
+      audioTranscripts: currentAudioTranscripts,
     })
     const data = response.data.data
     sessionId.value = data.session.id
@@ -135,20 +160,27 @@ const send = async () => {
     sending.value = false
   }
 }
+
+const handleComposerKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (canSend.value) void send()
+}
 </script>
 
 <template>
   <div class="floating-ai">
-    <el-card v-if="open" shadow="always" class="floating-ai-panel">
-      <template #header>
-        <div class="floating-ai-header">
-          <strong><el-icon><ChatDotRound /></el-icon> AI 助手</strong>
+    <section v-if="open" class="floating-ai-panel" aria-label="AI 事故问答">
+      <header class="floating-ai-header">
+        <div class="floating-ai-brand">
+          <span><el-icon><ChatDotRound /></el-icon></span>
           <div>
-            <el-tag size="small" :type="recording ? 'danger' : 'info'">{{ statusText }}</el-tag>
-            <el-button text :icon="Close" @click="open = false" />
+            <strong>事故问答助手</strong>
+            <small>通义千问 Qwen</small>
           </div>
         </div>
-      </template>
+        <el-button text circle :icon="Close" aria-label="关闭 AI 事故问答" @click="open = false" />
+      </header>
 
       <div class="floating-ai-messages">
         <div v-for="item in messages" :key="item.id" class="floating-message" :class="item.role">
@@ -157,37 +189,72 @@ const send = async () => {
         </div>
       </div>
 
-      <el-select v-model="provider" class="full-width mb-12" size="small">
-        <el-option label="通义千问 Qwen" value="qwen" />
-      </el-select>
+      <footer class="floating-composer-area">
+        <div class="floating-composer">
+          <div v-if="files.length" class="floating-file-list">
+            <div v-for="(file, index) in files" :key="file.name + file.size" class="floating-file">
+              <el-icon><Document /></el-icon>
+              <span>{{ file.name }}</span>
+              <el-button text type="danger" :icon="Delete" aria-label="移除附件" @click="removeFile(index)" />
+            </div>
+          </div>
 
-      <el-input
-        v-model="message"
-        type="textarea"
-        :rows="3"
-        resize="none"
-        placeholder="输入问题，或录制语音后发送"
-        @keyup.meta.enter="send"
-        @keyup.ctrl.enter="send"
-      />
+          <el-input
+            v-model="message"
+            type="textarea"
+            :autosize="{ minRows: 2, maxRows: 5 }"
+            resize="none"
+            aria-label="输入问题"
+            placeholder="结合当前页面提问"
+            @keydown="handleComposerKeydown"
+          />
 
-      <div v-if="files.length" class="floating-file-list">
-        <div v-for="(file, index) in files" :key="file.name + file.size" class="floating-file">
-          <span>{{ file.name }}</span>
-          <el-button text type="danger" :icon="Delete" @click="removeFile(index)" />
+          <div class="floating-actions">
+            <div class="floating-tools">
+              <input
+                ref="floatingFileInput"
+                class="visually-hidden-file"
+                type="file"
+                multiple
+                accept="image/*,audio/*,.txt,.md,.pdf"
+                @change="onFileChange"
+              />
+              <el-tooltip content="添加附件" placement="top">
+                <el-button circle :icon="UploadFilled" aria-label="添加附件" @click="openFilePicker" />
+              </el-tooltip>
+              <el-tooltip :content="recording ? '停止录音' : '录制语音'" placement="top">
+                <el-button
+                  v-if="!recording"
+                  circle
+                  :icon="Microphone"
+                  aria-label="录制语音"
+                  @click="startRecording"
+                />
+                <el-button
+                  v-else
+                  circle
+                  type="danger"
+                  :icon="Microphone"
+                  aria-label="停止录音"
+                  @click="stopRecording"
+                />
+              </el-tooltip>
+            </div>
+
+            <el-button
+              type="primary"
+              class="floating-send"
+              :icon="Promotion"
+              :loading="sending"
+              :disabled="!canSend"
+              @click="send"
+            >
+              发送
+            </el-button>
+          </div>
         </div>
-      </div>
-
-      <div class="floating-actions">
-        <label class="icon-upload">
-          <el-icon><UploadFilled /></el-icon>
-          <input type="file" multiple accept="image/*,audio/*,.txt,.md,.pdf" @change="onFileChange" />
-        </label>
-        <el-button v-if="!recording" :icon="Microphone" @click="startRecording">录音</el-button>
-        <el-button v-else type="danger" :icon="Microphone" @click="stopRecording">停止</el-button>
-        <el-button type="primary" :icon="Promotion" :loading="sending" @click="send">发送</el-button>
-      </div>
-    </el-card>
+      </footer>
+    </section>
 
     <el-tooltip v-else content="AI 事故问答" placement="left" effect="dark">
       <el-button class="floating-ai-button" type="primary" circle size="large" aria-label="打开 AI 事故问答" @click="open = true">

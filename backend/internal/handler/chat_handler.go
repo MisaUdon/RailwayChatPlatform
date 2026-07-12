@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -33,10 +34,11 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 	}
 
 	result, err := h.service.SendMessage(c.Request.Context(), service.SendMessageInput{
-		SessionID: c.PostForm("session_id"),
-		Provider:  c.PostForm("provider"),
-		Message:   c.PostForm("message"),
-		Files:     uploads,
+		SessionID:        c.PostForm("session_id"),
+		Provider:         c.PostForm("provider"),
+		Message:          c.PostForm("message"),
+		Files:            uploads,
+		AudioTranscripts: parseAudioTranscripts(c.PostForm("audio_transcripts")),
 		CurrentPage: service.PageContext{
 			Enabled: c.PostForm("use_current_page") == "true",
 			URL:     c.PostForm("page_url"),
@@ -66,6 +68,17 @@ func (h *ChatHandler) History(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, dto.Success(history, requestID(c)))
+}
+
+func parseAudioTranscripts(value string) []service.AudioTranscript {
+	if value == "" {
+		return nil
+	}
+	var transcripts []service.AudioTranscript
+	if err := json.Unmarshal([]byte(value), &transcripts); err != nil {
+		return nil
+	}
+	return transcripts
 }
 
 func requestID(c *gin.Context) string {

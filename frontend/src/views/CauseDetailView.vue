@@ -15,32 +15,38 @@ const cause = computed(() => findCause(String(route.params.slug)))
       <el-button :icon="ArrowLeft" text @click="navigate">返回事故专题</el-button>
     </RouterLink>
 
-    <div class="page-heading detail-heading">
-      <el-tag type="danger" effect="dark">原因详情</el-tag>
-      <h1>{{ cause.title }}</h1>
-      <p>{{ cause.summary }}</p>
-    </div>
+    <header class="detail-masthead">
+      <div class="page-heading detail-heading">
+        <el-tag type="danger" effect="dark">原因详情</el-tag>
+        <h1>{{ cause.title }}</h1>
+        <p>{{ cause.summary }}</p>
+      </div>
+    </header>
 
-    <div class="detail-hero-grid">
-      <section class="info-panel solution-card">
-        <div class="panel-title">
-          <el-icon><MagicStick /></el-icon>
-          <strong>解决方案</strong>
-        </div>
-        <p>{{ cause.solution }}</p>
-        <div class="tag-row">
-          <el-tag v-for="tag in cause.tags" :key="tag">{{ tag }}</el-tag>
-        </div>
-      </section>
-
-      <section class="info-panel">
+    <section class="detail-role-panel">
+      <div class="detail-role-title">
         <div class="panel-title">
           <el-icon><DataLine /></el-icon>
           <strong>事故作用</strong>
         </div>
-        <p class="body-copy">{{ cause.accidentRole }}</p>
-      </section>
-    </div>
+      </div>
+      <p class="body-copy">{{ cause.accidentRole }}</p>
+    </section>
+
+    <section class="solution-brief">
+      <div class="solution-brief-title">
+        <div class="panel-title">
+          <el-icon><MagicStick /></el-icon>
+          <strong>解决方案</strong>
+        </div>
+        <div class="tag-row">
+          <el-tag v-for="tag in cause.tags" :key="tag">{{ tag }}</el-tag>
+        </div>
+      </div>
+      <div class="solution-brief-copy">
+        <p>{{ cause.solution }}</p>
+      </div>
+    </section>
 
     <div class="detail-support-grid">
       <section class="info-panel">
@@ -71,21 +77,25 @@ const cause = computed(() => findCause(String(route.params.slug)))
         <p>{{ tech.courseAnchor }}</p>
       </div>
 
-      <div class="tech-grid">
-        <section class="info-panel">
-          <strong>发展</strong>
-          <p>{{ tech.development }}</p>
-        </section>
-        <section class="info-panel">
-          <strong>原理</strong>
-          <p>{{ tech.principle }}</p>
-        </section>
-        <section class="info-panel">
-          <strong>作用</strong>
-          <p>{{ tech.role }}</p>
-        </section>
-        <section class="info-panel">
-          <strong>应用</strong>
+      <div class="tech-content-grid">
+        <div class="tech-explanation-list">
+          <section class="tech-explanation-row">
+            <strong>发展</strong>
+            <p>{{ tech.development }}</p>
+          </section>
+          <section class="tech-explanation-row">
+            <strong>原理</strong>
+            <p>{{ tech.principle }}</p>
+          </section>
+          <section class="tech-explanation-row">
+            <strong>作用</strong>
+            <p>{{ tech.role }}</p>
+          </section>
+        </div>
+        <section class="info-panel application-panel">
+          <div class="application-panel-heading">
+            <strong>应用</strong>
+          </div>
           <ul class="application-list">
             <li v-for="item in tech.applications" :key="item">{{ item }}</li>
           </ul>

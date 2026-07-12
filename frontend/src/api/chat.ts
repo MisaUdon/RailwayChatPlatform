@@ -6,6 +6,11 @@ export interface CurrentPageContext {
   text: string
 }
 
+export interface AudioTranscript {
+  name: string
+  text: string
+}
+
 export interface ChatSession {
   id: string
   title: string
@@ -48,6 +53,7 @@ export const sendChatMessage = (payload: {
   message: string
   files: File[]
   currentPage?: CurrentPageContext
+  audioTranscripts?: AudioTranscript[]
 }) => {
   const formData = new FormData()
   formData.set('provider', payload.provider)
@@ -58,6 +64,9 @@ export const sendChatMessage = (payload: {
     formData.set('page_url', payload.currentPage.url)
     formData.set('page_title', payload.currentPage.title)
     formData.set('page_text', payload.currentPage.text)
+  }
+  if (payload.audioTranscripts?.length) {
+    formData.set('audio_transcripts', JSON.stringify(payload.audioTranscripts))
   }
   payload.files.forEach((file) => formData.append('files', file))
 

@@ -37,11 +37,12 @@ type ChatService struct {
 }
 
 type SendMessageInput struct {
-	SessionID   string
-	Provider    string
-	Message     string
-	Files       []*multipart.FileHeader
-	CurrentPage PageContext
+	SessionID        string
+	Provider         string
+	Message          string
+	Files            []*multipart.FileHeader
+	CurrentPage      PageContext
+	AudioTranscripts []AudioTranscript
 }
 
 type PageContext struct {
@@ -49,6 +50,11 @@ type PageContext struct {
 	URL     string
 	Title   string
 	Text    string
+}
+
+type AudioTranscript struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
 }
 
 type ChatResponse struct {
@@ -115,7 +121,7 @@ func (s *ChatService) SendMessage(ctx context.Context, input SendMessageInput) (
 		return ChatResponse{}, fmt.Errorf("save user message: %w", err)
 	}
 
-	answerText, status := s.callModel(ctx, provider, message, attachments, input.CurrentPage)
+	answerText, status := s.callModel(ctx, provider, message, attachments, input.CurrentPage, input.AudioTranscripts)
 	answer := model.ChatMessage{
 		ID:        newID("msg"),
 		SessionID: session.ID,
@@ -253,7 +259,7 @@ func (s *ChatService) saveAttachments(ctx context.Context, tx *gorm.DB, sessionI
 	return attachments, nil
 }
 
-func (s *ChatService) callModel(ctx context.Context, provider, message string, attachments []model.Attachment, page PageContext) (string, string) {
+func (s *ChatService) callModel(ctx context.Context, provider, message string, attachments []model.Attachment, page PageContext, audioTranscripts []AudioTranscript) (string, string) {
 	providerConfig, ok := s.providerConfig(provider)
 	if !ok {
 		return "当前模型提供方不受支持。请检查 DEFAULT_PROVIDER 是否配置为 qwen。", "invalid_provider"
@@ -262,7 +268,7 @@ func (s *ChatService) callModel(ctx context.Context, provider, message string, a
 		return "当前未配置 " + provider + " API Key。请在项目根目录 `.env` 中填写对应模型配置，并重启后端。", "missing_api_key"
 	}
 
-	answer, err := s.openAICompatibleChat(ctx, provider, providerConfig, message, attachments, page)
+	answer, err := s.openAICompatibleChat(ctx, provider, providerConfig, message, attachments, page, audioTranscripts)
 	if err != nil {
 		return "模型调用失败：" + err.Error(), "model_error"
 	}
@@ -278,7 +284,7 @@ func (s *ChatService) providerConfig(provider string) (config.ProviderConfig, bo
 	}
 }
 
-func (s *ChatService) openAICompatibleChat(ctx context.Context, provider string, cfg config.ProviderConfig, message string, attachments []model.Attachment, page PageContext) (string, error) {
+func (s *ChatService) openAICompatibleChat(ctx context.Context, provider string, cfg config.ProviderConfig, message string, attachments []model.Attachment, page PageContext, audioTranscripts []AudioTranscript) (string, error) {
 	modelName := cfg.ChatModel
 	if hasImage(attachments) && cfg.VisionModel != "" {
 		modelName = cfg.VisionModel
@@ -287,7 +293,7 @@ func (s *ChatService) openAICompatibleChat(ctx context.Context, provider string,
 		return "", fmt.Errorf("%s model is empty", provider)
 	}
 
-	userParts := []map[string]any{{"type": "text", "text": buildPrompt(message, attachments, page)}}
+	userParts := []map[string]any{{"type": "text", "text": buildPrompt(message, attachments, page, audioTranscripts)}}
 	for _, attachment := range attachments {
 		if attachment.Kind != "image" {
 			continue
@@ -342,7 +348,7 @@ func (s *ChatService) openAICompatibleChat(ctx context.Context, provider string,
 	return parseChatCompletionStream(respBody)
 }
 
-func buildPrompt(message string, attachments []model.Attachment, page PageContext) string {
+func buildPrompt(message string, attachments []model.Attachment, page PageContext, audioTranscripts []AudioTranscript) string {
 	var builder strings.Builder
 	builder.WriteString("用户问题：")
 	builder.WriteString(emptyAsPlaceholder(message))
@@ -366,6 +372,7 @@ func buildPrompt(message string, attachments []model.Attachment, page PageContex
 		}
 		builder.WriteString("用户要求“结合当前页面”时，必须优先分析以上页面快照，在输出中不要声称已通过 web_extractor 直接访问该页面。\n")
 	}
+	transcriptsByName := audioTranscriptsByName(audioTranscripts)
 	if len(attachments) > 0 {
 		builder.WriteString("\n附件信息：\n")
 		for _, attachment := range attachments {
@@ -374,7 +381,13 @@ func buildPrompt(message string, attachments []model.Attachment, page PageContex
 			builder.WriteString("，类型：")
 			builder.WriteString(attachment.MimeType)
 			if attachment.Kind == "audio" {
-				builder.WriteString("，说明：这是用户录制或上传的语音附件；请在回答中结合语音内容进行分析。")
+				if transcript := transcriptsByName[attachment.OriginalName]; transcript != "" {
+					builder.WriteString("，说明：这是用户录制或上传的语音附件，已完成浏览器语音转写；请在回答中结合转写文本分析。")
+					builder.WriteString("\n  音频转写内容：")
+					builder.WriteString(trimRunes(transcript, 6000))
+				} else {
+					builder.WriteString("，说明：这是用户录制或上传的语音附件，但本次没有收到可用转写文本；不要猜测音频内容。")
+				}
 			}
 			if snippet := readTextSnippet(attachment); snippet != "" {
 				builder.WriteString("\n  文本摘录：")
@@ -476,6 +489,19 @@ func parseChatCompletionStream(data []byte) (string, error) {
 		return "", fmt.Errorf("provider returned empty streamed content")
 	}
 	return text, nil
+}
+
+func audioTranscriptsByName(transcripts []AudioTranscript) map[string]string {
+	byName := make(map[string]string, len(transcripts))
+	for _, item := range transcripts {
+		name := strings.TrimSpace(item.Name)
+		text := strings.TrimSpace(item.Text)
+		if name == "" || text == "" {
+			continue
+		}
+		byName[name] = text
+	}
+	return byName
 }
 
 func readTextSnippet(attachment model.Attachment) string {
