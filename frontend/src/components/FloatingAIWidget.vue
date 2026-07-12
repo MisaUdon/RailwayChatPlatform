@@ -34,7 +34,7 @@ const messages = ref<UIMessage[]>([
     session_id: '',
     role: 'assistant',
     provider: 'qwen',
-    content: '可以围绕事故事实、原因详情和高铁信息化技术进行问答。',
+    content: '你好，我是高铁事故信息化分析与科普智能体，请问有什么可以帮到您？',
     created_at: new Date().toISOString(),
   },
 ])
@@ -222,8 +222,10 @@ const handleComposerKeydown = (event: KeyboardEvent) => {
 
       <div class="floating-ai-messages">
         <div v-for="item in messages" :key="item.id" class="floating-message" :class="item.role">
-          <span>{{ item.role === 'user' ? '你' : '智能体' }}</span>
-          <div class="markdown-body compact" v-html="renderMarkdown(item.content)" />
+          <span class="floating-message-role">{{ item.role === 'user' ? '你' : '智能体' }}</span>
+          <div class="floating-message-body">
+            <div class="markdown-body compact" v-html="renderMarkdown(item.content)" />
+          </div>
         </div>
       </div>
 

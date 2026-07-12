@@ -1107,19 +1107,40 @@ a { color: inherit; text-decoration: none; }
 }
 .floating-message.user {
   margin-left: auto;
+  text-align: right;
+}
+.floating-message-role {
+  width: fit-content;
+  min-width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 7px;
+  padding: 3px 8px;
+  color: #5d5d5d;
+  background: #f9f9f9;
+  border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.floating-message.user .floating-message-role {
+  color: #fff;
+  background: #0d0d0d;
+  border-color: #0d0d0d;
+}
+.floating-message-body {
   padding: 10px 12px;
   color: #0d0d0d;
-  background: #f9f9f9;
-  border: 0;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, .1);
   border-radius: 10px;
+  text-align: left;
 }
-.floating-message span {
-  display: block;
-  margin-bottom: 5px;
-  color: #5d5d5d;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.43;
+.floating-message.user .floating-message-body {
+  background: #f9f9f9;
+  border-color: transparent;
 }
 .floating-message p {
   margin: 0;
